@@ -1,24 +1,31 @@
 {
   "name": "carpati-ai",
   "version": "0.1.0",
-  "description": "🏔️ Agent AI pentru România — Gateway WebSocket + Engine Python",
-  "main": "gateway/index.js",
-  "scripts": {
-    "gateway": "node gateway/index.js",
-    "engine": "python -m engine.agent",
-    "dev": "node gateway/index.js --dev",
-    "docker:build": "docker compose build",
-    "docker:up": "docker compose up -d"
+  "description": "🏔️ Agent AI pentru România — asistent inteligent cu integrări locale",
+  "main": "bin/carpati.js",
+  "bin": {
+    "carpati": "./bin/carpati.js"
   },
-  "keywords": ["ai", "agent", "romania", "carpati", "hermes", "openclaw"],
+  "scripts": {
+    "start": "node bin/carpati.js start",
+    "status": "node bin/carpati.js status",
+    "setup": "node bin/carpati.js setup",
+    "chat": "node bin/carpati.js chat",
+    "test": "node bin/carpati.js status"
+  },
+  "keywords": ["ai", "agent", "romania", "carpati", "assistant", "chatbot"],
   "license": "MIT",
-  "dependencies": {
-    "@whiskeysockets/baileys": "^7.0.0",
-    "grammy": "^1.30.0",
-    "discord.js": "^14.0.0",
-    "ws": "^8.18.0",
-    "express": "^4.21.0",
-    "sqlite3": "^5.1.0",
-    "better-sqlite3": "^11.0.0"
-  }
+  "engines": {
+    "node": ">=18"
+  },
+  "files": [
+    "bin/",
+    "engine/",
+    "gateway/",
+    "integrations/",
+    "requirements.txt",
+    "README.md",
+    "LICENSE"
+  ],
+  "preferGlobal": true
 }
