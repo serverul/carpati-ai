@@ -1,10 +1,9 @@
 {
   "name": "carpati-ai",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "🏔️ Agent AI pentru România — asistent inteligent cu integrări locale",
-  "main": "bin/carpati.js",
   "bin": {
-    "carpati": "./bin/carpati.js"
+    "carpati": "bin/carpati.js"
   },
   "scripts": {
     "start": "node bin/carpati.js start",

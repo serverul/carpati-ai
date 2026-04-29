@@ -54,8 +54,24 @@ const DEFAULT_CONFIG = {
   language: "ro",
   channels: ["web"],
   providers: {
-    deepseek: { url: "https://api.deepseek.com/v1", key: "" },
-    ollama: { url: "http://localhost:11434/v1", key: "" },
+    deepseek:     { url: "https://api.deepseek.com/v1", key: "" },
+    openai:       { url: "https://api.openai.com/v1", key: "" },
+    anthropic:    { url: "https://api.anthropic.com/v1", key: "" },
+    openrouter:   { url: "https://openrouter.ai/api/v1", key: "" },
+    google:       { url: "https://generativelanguage.googleapis.com/v1beta/openai", key: "" },
+    groq:         { url: "https://api.groq.com/openai/v1", key: "" },
+    xai:          { url: "https://api.x.ai/v1", key: "" },
+    together:     { url: "https://api.together.xyz/v1", key: "" },
+    mistral:      { url: "https://api.mistral.ai/v1", key: "" },
+    perplexity:   { url: "https://api.perplexity.ai", key: "" },
+    cohere:       { url: "https://api.cohere.ai/v1", key: "" },
+    minimax:      { url: "https://api.minimax.chat/v1", key: "" },
+    ollama:       { url: "http://localhost:11434/v1", key: "" },
+    vllm:         { url: "http://localhost:8000/v1", key: "" },
+    lmstudio:     { url: "http://localhost:1234/v1", key: "" },
+    replicate:    { url: "https://api.replicate.com/v1", key: "" },
+    fireworks:    { url: "https://api.fireworks.ai/inference/v1", key: "" },
+    custom:       { url: "http://localhost:11434/v1", key: "" },
   },
 };
 
@@ -165,6 +181,58 @@ function findPython() {
 }
 
 /**
+ * Construiește env vars pentru procesul engine din config.
+ */
+function buildEngineEnv(cfg, port) {
+  const env = { ...process.env };
+  env.CARPATI_ENGINE_PORT = String(port || cfg.port || ENGINE_PORT);
+
+  // Inject API keys for providers
+  if (cfg.providers) {
+    for (const [name, p] of Object.entries(cfg.providers)) {
+      if (p.key) {
+        const envMap = {
+          deepseek: "DEEPSEEK_API_KEY",
+          openai: "OPENAI_API_KEY",
+          anthropic: "ANTHROPIC_API_KEY",
+          google: "GOOGLE_API_KEY",
+          groq: "GROQ_API_KEY",
+          openrouter: "OPENROUTER_API_KEY",
+          xai: "XAI_API_KEY",
+          together: "TOGETHER_API_KEY",
+          mistral: "MISTRAL_API_KEY",
+          perplexity: "PERPLEXITY_API_KEY",
+          cohere: "COHERE_API_KEY",
+          minimax: "MINIMAX_API_KEY",
+          replicate: "REPLICATE_API_KEY",
+          fireworks: "FIREWORKS_API_KEY",
+        };
+        const varName = envMap[name];
+        if (varName) env[varName] = p.key;
+        // Generic fallback
+        env[`${name.toUpperCase()}_API_KEY`] = p.key;
+        env[`${name.toUpperCase()}_BASE_URL`] = p.url;
+      }
+    }
+  }
+
+  // Channel tokens
+  const channels = cfg.channels;
+  if (channels && typeof channels === "object" && !Array.isArray(channels)) {
+    for (const [ch, chData] of Object.entries(channels)) {
+      if (chData.token) {
+        env[`${ch.toUpperCase()}_BOT_TOKEN`] = chData.token;
+      }
+    }
+  }
+
+  env.CARPATI_PROVIDER = cfg.provider || "deepseek";
+  env.CARPATI_MODEL = cfg.model || "deepseek-chat";
+
+  return env;
+}
+
+/**
  * Deschide o adresă URL în browser-ul implicit
  */
 function openBrowser(url) {
@@ -269,7 +337,7 @@ async function cmdStart(args) {
   const proc = spawn(python, [engineScript], {
     detached: true,
     stdio: "ignore",
-    env: { ...process.env, CARPATI_ENGINE_PORT: String(port) },
+    env: buildEngineEnv(cfg, port),
   });
   proc.unref();
 
@@ -507,7 +575,15 @@ Fișier config: ${CONFIG_PATH}
       console.log(`  Model:    ${cfg.model}`);
       console.log(`  Port:     ${cfg.port}`);
       console.log(`  Limbă:    ${cfg.language}`);
-      console.log(`  Canale:   ${(cfg.channels || []).join(", ")}`);
+      let channelsDisplay = "";
+      if (cfg.channels) {
+        if (Array.isArray(cfg.channels)) {
+          channelsDisplay = cfg.channels.join(", ");
+        } else {
+          channelsDisplay = Object.keys(cfg.channels).join(", ");
+        }
+      }
+      console.log(`  Canale:   ${channelsDisplay}`);
       console.log("");
       console.log("  Provideri configurați:");
       if (cfg.providers) {
@@ -689,24 +765,30 @@ Exemple:
 
   switch (sub) {
     case "list": {
-      const channels = cfg.channels || [];
+      const channelsData = cfg.channels || {};
+      // Support both old array format and new object format
+      const channelEntries = Array.isArray(channelsData)
+        ? channelsData.map((ch) => [ch, { enabled: true }])
+        : Object.entries(channelsData);
+
       console.log("");
       console.log("🏔️  Canale configurate");
       console.log("══════════════════════");
       console.log("");
-      if (channels.length === 0) {
+      if (channelEntries.length === 0) {
         console.log("  Niciun canal configurat momentan.");
         console.log("  Adaugă un canal: carpati channels add web");
       } else {
-        for (const ch of channels) {
+        for (const [ch, chData] of channelEntries) {
           const icon = { whatsapp: "💬", telegram: "✈️", discord: "🎮", web: "🌐" }[ch] || "📡";
-          console.log(`  ${icon}  ${ch}`);
+          const hasToken = chData && chData.token ? " 🔑" : "";
+          console.log(`  ${icon}  ${ch}${hasToken}`);
         }
       }
       console.log("");
       console.log(`  Canale disponibile: ${SUPPORTED_CHANNELS.join(", ")}`);
       console.log("");
-      return { ok: true, channels };
+      return { ok: true, channels: channelsData };
     }
 
     case "add": {
@@ -717,14 +799,21 @@ Exemple:
         error(`Canalul '${channel}' nu este suportat. Canale disponibile: ${SUPPORTED_CHANNELS.join(", ")}`);
       }
 
-      const channels = cfg.channels || [];
-      if (channels.includes(channel)) {
+      // Convert to object format if needed
+      let channelsData = cfg.channels || {};
+      if (Array.isArray(channelsData)) {
+        const old = channelsData;
+        channelsData = {};
+        for (const c of old) channelsData[c] = { enabled: true };
+      }
+
+      if (channelsData[channel]) {
         warn(`Canalul '${channel}' este deja configurat.`);
         return { ok: true, channel, alreadyExists: true };
       }
 
-      channels.push(channel);
-      cfg.channels = channels;
+      channelsData[channel] = { enabled: true };
+      cfg.channels = channelsData;
       saveConfig(cfg);
       log(`✅ Canal '${channel}' adăugat.`);
       return { ok: true, channel };
@@ -734,14 +823,19 @@ Exemple:
       const channel = args[1];
       if (!channel) error("Utilizare: carpati channels remove <canal>");
 
-      const channels = cfg.channels || [];
-      const idx = channels.indexOf(channel);
-      if (idx === -1) {
-        error(`Canalul '${channel}' nu este configurat.`);
+      let channelsData = cfg.channels || {};
+      if (Array.isArray(channelsData)) {
+        const arr = channelsData;
+        const idx = arr.indexOf(channel);
+        if (idx === -1) error(`Canalul '${channel}' nu este configurat.`);
+        arr.splice(idx, 1);
+        cfg.channels = arr;
+      } else {
+        if (!channelsData[channel]) error(`Canalul '${channel}' nu este configurat.`);
+        delete channelsData[channel];
+        cfg.channels = channelsData;
       }
 
-      channels.splice(idx, 1);
-      cfg.channels = channels;
       saveConfig(cfg);
       log(`✅ Canal '${channel}' eliminat.`);
       return { ok: true, channel };
@@ -959,11 +1053,14 @@ async function cmdSetup(args) {
   console.log("📡 Provider LLM");
   console.log("───────────────");
   console.log("  1. DeepSeek (recomandat)");
-  console.log("  2. Ollama (local)");
-  console.log("  3. OpenAI");
-  console.log("  4. Groq");
-  console.log("  5. Personalizat");
-  const providerChoice = await ask("\n  Alege provider-ul [1-5] (implicit: 1): ");
+  console.log("  2. OpenRouter");
+  console.log("  3. Anthropic");
+  console.log("  4. OpenAI");
+  console.log("  5. Google Gemini");
+  console.log("  6. Groq");
+  console.log("  7. Ollama (local)");
+  console.log("  8. Personalizat");
+  const providerChoice = await ask("\n  Alege provider-ul [1-8] (implicit: 1): ");
   const choice = parseInt(providerChoice) || 1;
 
   let provider, model, providerUrl, providerKey;
@@ -976,24 +1073,42 @@ async function cmdSetup(args) {
       providerKey = await ask("  Cheie API DeepSeek: ") || "";
       break;
     case 2:
-      provider = "ollama";
-      model = "llama3.2";
-      providerUrl = "http://localhost:11434/v1";
-      providerKey = "";
+      provider = "openrouter";
+      model = "anthropic/claude-sonnet-4";
+      providerUrl = "https://openrouter.ai/api/v1";
+      providerKey = await ask("  Cheie API OpenRouter: ") || "";
       break;
     case 3:
+      provider = "anthropic";
+      model = "claude-sonnet-4-20250514";
+      providerUrl = "https://api.anthropic.com/v1";
+      providerKey = await ask("  Cheie API Anthropic: ") || "";
+      break;
+    case 4:
       provider = "openai";
       model = "gpt-4o";
       providerUrl = "https://api.openai.com/v1";
       providerKey = await ask("  Cheie API OpenAI: ") || "";
       break;
-    case 4:
+    case 5:
+      provider = "google";
+      model = "gemini-2.5-pro";
+      providerUrl = "https://generativelanguage.googleapis.com/v1beta/openai";
+      providerKey = await ask("  Cheie API Google: ") || "";
+      break;
+    case 6:
       provider = "groq";
-      model = "llama-3.3-70b";
+      model = "llama-3.3-70b-versatile";
       providerUrl = "https://api.groq.com/openai/v1";
       providerKey = await ask("  Cheie API Groq: ") || "";
       break;
-    case 5:
+    case 7:
+      provider = "ollama";
+      model = "gemma2:9b";
+      providerUrl = await ask("  URL Ollama (implicit: http://localhost:11434/v1): ") || "http://localhost:11434/v1";
+      providerKey = "";
+      break;
+    case 8:
       provider = await ask("  Nume provider: ") || "custom";
       model = await ask("  Model implicit: ") || "default";
       providerUrl = await ask("  URL API: ") || "http://localhost:11434/v1";
@@ -1025,12 +1140,26 @@ async function cmdSetup(args) {
   console.log("📡 Canale");
   console.log("────────");
   console.log("  Bifează canalele dorite (separate prin virgulă):");
-  console.log("  web, whatsapp, telegram, discord");
+  console.log("  web, telegram, discord, whatsapp");
   const channelsInput = await ask("  Canale (implicit: web): ");
-  const channels = channelsInput
+  const channelNames = channelsInput
     ? channelsInput.split(",").map((s) => s.trim()).filter((c) => SUPPORTED_CHANNELS.includes(c))
     : ["web"];
-  if (channels.length === 0) channels.push("web");
+  if (channelNames.length === 0) channelNames.push("web");
+
+  // Cere token-uri pentru canalele care necesită
+  const channels = {};
+  for (const ch of channelNames) {
+    channels[ch] = { enabled: true };
+    if (ch === "telegram") {
+      channels[ch].token = await ask(`  Token Bot Telegram (obține de la @BotFather): `) || "";
+    } else if (ch === "discord") {
+      channels[ch].token = await ask(`  Token Bot Discord (din Developer Portal): `) || "";
+    } else if (ch === "whatsapp") {
+      console.log("  ⚠️ WhatsApp necesită Business API — configurează manual în ~/.carpati/config.json");
+      channels[ch].token = "";
+    }
+  }
 
   rl.close();
 

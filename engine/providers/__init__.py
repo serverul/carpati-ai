@@ -30,26 +30,52 @@ class ProviderManager:
 
     def _init_providers(self):
         """Initialize configured providers."""
-        if "DEEPSEEK_API_KEY" in os.environ:
-            self.providers["deepseek"] = {
-                "base_url": "https://api.deepseek.com/v1",
-                "api_key": os.environ["DEEPSEEK_API_KEY"],
-                "model": self.config.get("deepseek_model", "deepseek-chat"),
-            }
+        provider_configs = [
+            ("deepseek", "DEEPSEEK_API_KEY", "https://api.deepseek.com/v1", "deepseek-chat"),
+            ("openai", "OPENAI_API_KEY", "https://api.openai.com/v1", "gpt-4o"),
+            ("anthropic", "ANTHROPIC_API_KEY", "https://api.anthropic.com/v1", "claude-sonnet-4-20250514"),
+            ("openrouter", "OPENROUTER_API_KEY", "https://openrouter.ai/api/v1", "anthropic/claude-sonnet-4"),
+            ("google", "GOOGLE_API_KEY", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.5-pro"),
+            ("groq", "GROQ_API_KEY", "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile"),
+            ("xai", "XAI_API_KEY", "https://api.x.ai/v1", "grok-3"),
+            ("together", "TOGETHER_API_KEY", "https://api.together.xyz/v1", "meta-llama/Llama-3.3-70B-Instruct"),
+            ("mistral", "MISTRAL_API_KEY", "https://api.mistral.ai/v1", "mistral-large-latest"),
+            ("perplexity", "PERPLEXITY_API_KEY", "https://api.perplexity.ai", "sonar-pro"),
+            ("cohere", "COHERE_API_KEY", "https://api.cohere.ai/v1", "command-r-plus"),
+            ("minimax", "MINIMAX_API_KEY", "https://api.minimax.chat/v1", "MiniMax-M2.7"),
+            ("replicate", "REPLICATE_API_KEY", "https://api.replicate.com/v1", ""),
+            ("fireworks", "FIREWORKS_API_KEY", "https://api.fireworks.ai/inference/v1", ""),
+        ]
 
-        if "OPENAI_API_KEY" in os.environ:
-            self.providers["openai"] = {
-                "base_url": "https://api.openai.com/v1",
-                "api_key": os.environ["OPENAI_API_KEY"],
-                "model": self.config.get("openai_model", "gpt-3.5-turbo"),
-            }
+        for name, env_key, base_url, default_model in provider_configs:
+            if env_key in os.environ and os.environ[env_key]:
+                self.providers[name] = {
+                    "base_url": base_url,
+                    "api_key": os.environ[env_key],
+                    "model": self.config.get(f"{name}_model", default_model),
+                }
 
+        # Ollama — always available (local)
         ollama_host = os.environ.get("OLLAMA_HOST", "http://localhost:11434")
         self.providers["ollama"] = {
             "base_url": f"{ollama_host}/v1",
-            "api_key": "",  # Ollama doesn't need API key
+            "api_key": "",
             "model": self.config.get("ollama_model", "gemma2:9b"),
         }
+
+        # vLLM / LM Studio — always available (local, no key needed)
+        if "vllm" not in self.providers:
+            self.providers["vllm"] = {
+                "base_url": "http://localhost:8000/v1",
+                "api_key": "",
+                "model": self.config.get("vllm_model", ""),
+            }
+        if "lmstudio" not in self.providers:
+            self.providers["lmstudio"] = {
+                "base_url": "http://localhost:1234/v1",
+                "api_key": "",
+                "model": self.config.get("lmstudio_model", ""),
+            }
 
     async def chat(
         self,

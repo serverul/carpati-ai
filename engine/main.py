@@ -21,6 +21,87 @@ from engine import CarpatiAgent, AgentContext, Message
 
 AGENT = None
 WEBCHAT_HTML = None
+ENGINE_CONFIG = {}
+
+
+def load_carpati_config():
+    """Încarcă configurația din ~/.carpati/config.json și o injectează în env vars."""
+    global ENGINE_CONFIG
+
+    config_paths = [
+        Path.home() / ".carpati" / "config.json",
+        Path(__file__).parent.parent / "config.json",
+    ]
+
+    for cfg_path in config_paths:
+        if cfg_path.exists():
+            try:
+                ENGINE_CONFIG = json.loads(cfg_path.read_text())
+                break
+            except (json.JSONDecodeError, IOError):
+                continue
+
+    if not ENGINE_CONFIG:
+        ENGINE_CONFIG = {}
+        return
+
+    # Inject API keys as env vars for ProviderManager
+    providers = ENGINE_CONFIG.get("providers", {})
+    for name, pdata in providers.items():
+        api_key = pdata.get("key", "")
+        if api_key:
+            env_map = {
+                "deepseek": "DEEPSEEK_API_KEY",
+                "openai": "OPENAI_API_KEY",
+                "anthropic": "ANTHROPIC_API_KEY",
+                "google": "GOOGLE_API_KEY",
+                "groq": "GROQ_API_KEY",
+                "openrouter": "OPENROUTER_API_KEY",
+                "xai": "XAI_API_KEY",
+                "together": "TOGETHER_API_KEY",
+                "mistral": "MISTRAL_API_KEY",
+                "perplexity": "PERPLEXITY_API_KEY",
+                "cohere": "COHERE_API_KEY",
+                "minimax": "MINIMAX_API_KEY",
+                "replicate": "REPLICATE_API_KEY",
+                "fireworks": "FIREWORKS_API_KEY",
+            }
+            var_name = env_map.get(name)
+            if var_name:
+                os.environ[var_name] = api_key
+
+            # Also set generic CARPATI_PROVIDER vars
+            name_upper = name.upper()
+            if f"{name_upper}_API_KEY" not in os.environ:
+                os.environ[f"{name_upper}_API_KEY"] = api_key
+            os.environ[f"{name_upper}_BASE_URL"] = pdata.get("url", "")
+
+    # Set default provider and model
+    default_provider = ENGINE_CONFIG.get("provider", "deepseek")
+    default_model = ENGINE_CONFIG.get("model", "deepseek-chat")
+    os.environ.setdefault("CARPATI_PROVIDER", default_provider)
+    os.environ.setdefault("CARPATI_MODEL", default_model)
+
+    # Set channel tokens
+    channels = ENGINE_CONFIG.get("channels", {})
+    if isinstance(channels, dict):
+        for ch_name, ch_data in channels.items():
+            token = ch_data.get("token", "")
+            key = f"{ch_name.upper()}_BOT_TOKEN"
+            if token and key not in os.environ:
+                os.environ[key] = token
+    elif isinstance(channels, list):
+        # Legacy: channels as list, check for individual token files
+        pass
+
+    # Set Ollama host explicitly
+    if not os.environ.get("OLLAMA_HOST"):
+        ollama_url = providers.get("ollama", {}).get("url", "")
+        if ollama_url:
+            # Extract host from URL like http://localhost:11434/v1
+            from urllib.parse import urlparse
+            parsed = urlparse(ollama_url)
+            os.environ["OLLAMA_HOST"] = f"{parsed.scheme}://{parsed.netloc}"
 
 
 def load_webchat():
@@ -173,7 +254,7 @@ class CarpatiHandler(BaseHTTPRequestHandler):
         if path == "/" or path == "/chat":
             self._serve_webchat()
         elif path == "/health":
-            self._json_response({"status": "ok", "version": "0.1.0"})
+            self._json_response({"status": "ok", "version": "0.2.0"})
         elif path == "/status":
             self._json_response({
                 "agent_state": AGENT.state.value if AGENT else "not_initialized",
@@ -271,6 +352,10 @@ def main():
     host = os.environ.get("CARPATI_ENGINE_HOST", "0.0.0.0")
 
     print(f"🏔️ Carpați AI Engine pornind pe http://{host}:{port}")
+
+    # Load Carpați config from disk & inject env vars
+    load_carpati_config()
+    print("📋 Configurație încărcată din ~/.carpati/config.json")
 
     # Load WebChat UI
     WEBCHAT_HTML = load_webchat()
